@@ -318,16 +318,18 @@ class ChatSession:
         types = _types()
         self.client = client or make_client()
         self.model = _normalise_model(model) if model else get_model_name()
-         cfg = types.GenerateContentConfig(
+        cfg = types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
             tools=[types.Tool(function_declarations=[
-                types.FunctionDeclaration.from_callable_with_api_option(
-                    callable=f, api_option="GEMINI_API")
+                types.FunctionDeclaration.from_callable_with_api_option(callable=f, api_option="GEMINI_API")
                 for f in TOOL_FUNCTIONS])],
             temperature=0.2,
+            # We run the tool loop ourselves (_ask), so the SDK's strict argument conversion
+            # (which rejects e.g. an int for a float parameter) never gets in the way.
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
         self.chat = self.client.chats.create(model=self.model, config=cfg)
+
     # -- tool answers -------------------------------------------------
     def _function_response_parts(self, calls: list[tuple[str, dict]]) -> list:
         types = _types()
