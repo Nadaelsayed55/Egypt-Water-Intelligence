@@ -3,9 +3,6 @@ import streamlit as st
 from src.visualization.ui import sidebar_controls, tr
 
 st.set_page_config(page_title="Egypt Water Intelligence", page_icon="💧", layout="wide")
-if "lang" not in st.session_state:
-    st.session_state["lang"] = "English"
-
 pages = [
     st.Page("pages/1_Overview.py", title=tr("Overview"), icon="🏠", default=True),
     st.Page("pages/2_Water_Analysis.py", title=tr("Water Analysis"), icon="💧"),
