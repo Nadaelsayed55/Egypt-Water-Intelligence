@@ -19,7 +19,7 @@ from src.chatbot.tools import TOOL_FUNCTIONS, call_tool
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 MAX_AFC_REMOTE_CALLS = 8   # cap on the SDK's own automatic function-calling loop
-MAX_TOOL_ROUNDS = 4        # our own extra tool rounds when a tool call comes back without text
+MAX_TOOL_ROUNDS = 8        # our own extra tool rounds when a tool call comes back without text
 MAX_EMPTY_RETRIES = 1      # one plain-text nudge when the model ends a turn without any answer text
 MAX_ERROR_CHARS = 300      # keep API errors short enough for a chat bubble
 
