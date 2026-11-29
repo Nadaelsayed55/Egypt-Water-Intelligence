@@ -8,17 +8,8 @@ from src.config import ASSETS, NAVY, BLUE, LIGHT_BLUE, GOLD
 
 PALETTE = [BLUE, GOLD, LIGHT_BLUE, "#2E8B57", "#C0562F", "#6B4C9A", "#5F7A8A"]
 
-T = {  # minimal bilingual labels (navigation + headings). Analytical text and warnings stay in English.
-    "Overview": "نظرة عامة", "Water Analysis": "تحليل المياه", "Agriculture": "الزراعة", "Electricity": "الكهرباء",
-    "Climate & Economy": "المناخ والاقتصاد", "Machine Learning": "التعلم الآلي", "Scenario Analysis": "تحليل السيناريوهات",
-    "AI Chatbot": "المساعد الذكي", "Egypt Water Impact & Intelligence": "مصر: أثر المياه والذكاء التحليلي",
-    "Advanced Analysis": "التحليل المتقدم", "Crop clusters & water efficiency": "تجميع المحاصيل وكفاءة المياه",
-    "2030 water gap": "فجوة المياه 2030", "Year anomalies": "السنين الشاذة",
-}
-
-
 def tr(key: str) -> str:
-    return T.get(key, key) if st.session_state.get("lang") == "العربية" else key
+    return key
 
 
 def _b64(path) -> str:
@@ -26,11 +17,9 @@ def _b64(path) -> str:
 
 
 def inject_css():
-    rtl = "direction: rtl;" if st.session_state.get("lang") == "العربية" else ""
     st.markdown(f"""
 <style>
 .stApp {{ background: linear-gradient(160deg,#EAF3FB 0%,#F7FAFD 55%,#EEF4FA 100%); }}
-[data-testid="stMainBlockContainer"] {{ {rtl} }}
 [data-testid="stSidebar"] {{ background: linear-gradient(180deg,{NAVY} 0%,#123B66 100%); }}
 [data-testid="stSidebar"] * {{ color: #F2F6FA !important; }}
 [data-testid="stSidebar"] a[aria-current="page"], [data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] {{
@@ -88,5 +77,4 @@ def setup_page(title_key: str, subtitle: str):
 def sidebar_controls():
     with st.sidebar:
         st.markdown(f"### 💧 Egypt Water Intelligence")
-        st.radio("Language / اللغة", ["English", "العربية"], key="lang", horizontal=True)
         st.caption("Data: 2000-2023 · FAO, FAOSTAT, Ember, EIA, ERA5, World Bank")
