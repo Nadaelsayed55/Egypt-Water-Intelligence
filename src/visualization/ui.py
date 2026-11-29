@@ -29,7 +29,8 @@ def inject_css():
     rtl = "direction: rtl;" if st.session_state.get("lang") == "العربية" else ""
     st.markdown(f"""
 <style>
-.stApp {{ background: linear-gradient(160deg,#EAF3FB 0%,#F7FAFD 55%,#EEF4FA 100%); {rtl} }}
+.stApp {{ background: linear-gradient(160deg,#EAF3FB 0%,#F7FAFD 55%,#EEF4FA 100%); }}
+[data-testid="stMainBlockContainer"] {{ {rtl} }}
 [data-testid="stSidebar"] {{ background: linear-gradient(180deg,{NAVY} 0%,#123B66 100%); }}
 [data-testid="stSidebar"] * {{ color: #F2F6FA !important; }}
 [data-testid="stSidebar"] a[aria-current="page"], [data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="page"] {{
