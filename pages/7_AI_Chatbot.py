@@ -1,4 +1,4 @@
-import json
+import csv,io,json
 import streamlit as st
 from src.visualization.ui import setup_page, warn
 from src.chatbot import gemini as G
@@ -11,26 +11,6 @@ if not key:
     st.info("Gemini is not configured. Add `GEMINI_API_KEY` to `.streamlit/secrets.toml` (local) or Secrets (Streamlit Cloud). "
             "The rest of the app works without it, and you can use the direct tools below.")
 model = G.get_model_name()
-st.caption(f"Model: `{model}` (change with GEMINI_MODEL)")
-
-with st.expander("Model check"):
-    st.write("Ask Google which models this API key can use for chat, and see whether the configured model is one of them.")
-    if st.button("Check model", disabled=not key):
-        with st.spinner("Asking Google for the model list..."):
-            st.session_state["gemini_model_status"] = G.model_status()
-    status = st.session_state.get("gemini_model_status")
-    if status and status.get("model") == model:
-        if status.get("error"):
-            st.error(status["error"])
-        elif status.get("available"):
-            st.success(f"`{model}` is available for this key.")
-        else:
-            st.error(f"`{model}` is not in the list this key can use. Set `GEMINI_MODEL` to one of the models below.")
-        if status.get("models"):
-            st.caption("Models that support chat (generateContent):")
-            st.code("\n".join(status["models"]), language="text")
-    elif status:
-        st.info("The model name changed since the last check; run the check again.")
 
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
@@ -74,12 +54,67 @@ if st.button("Clear conversation"):
     st.session_state.pop("gemini_model", None)
     st.rerun()
 
+TOOL_LABELS = {
+    "search_indicators": "Find an indicator (search by name)",
+    "get_indicator_value": "Get one value for a year",
+    "get_indicator_series": "Get the yearly series of an indicator",
+    "compare_years": "Compare an indicator between two years",
+    "list_crops": "List the crops in the data",
+    "get_crop_data": "Get area, yield and production for a crop",
+    "predict_crop_value": "Predict 2024 yield or production for a crop",
+    "predict_electricity_generation": "Predict 2024 electricity generation",
+    "run_scenario_simulation": "Run a what-if scenario",
+    "get_model_info": "Show a model's evaluation results",
+    "get_feature_importance": "Show which inputs matter most in a model",
+    "relationship_between": "Correlation between two indicators",
+    "crop_vs_water": "Crop yield vs agricultural water use",
+    "get_crop_clusters": "Group crops by productivity and scale",
+    "get_water_efficiency_ranking": "Rank crops by water efficiency (proxy)",
+    "project_water_gap": "Project the water gap to a future year",
+    "get_year_anomalies": "Find unusual years in the data",
+}
+
+
+def _as_table(result):
+    """Turn a tool result into rows a table can show: a list of dicts stays as it is, a single named list
+    (e.g. the crop catalogue) becomes one row per item, anything else becomes one row."""
+    if isinstance(result, list):
+        rows = result
+    elif isinstance(result, dict):
+        nested = {k: v for k, v in result.items() if isinstance(v, list) and v and isinstance(v[0], dict)}
+        plain = {k: v for k, v in result.items() if isinstance(v, list) and v and not isinstance(v[0], (dict, list))}
+        if len(nested) == 1:
+            rows = next(iter(nested.values()))
+        elif len(plain) == 1:
+            key, vals = next(iter(plain.items()))
+            rows = [{key: v} for v in vals]
+        else:
+            rows = [result]
+    else:
+        rows = [{"result": result}]
+    if rows and isinstance(rows[0], dict):
+        return rows
+    return [{"result": result}]
+
+
 with st.expander("Direct tools (no Gemini needed)"):
-    name = st.selectbox("Tool", list(TOOLS))
+    st.caption("Run one of the assistant's data functions yourself, then download the result as a table.")
+    name = st.selectbox("What do you want to do?", list(TOOLS), format_func=lambda n: TOOL_LABELS.get(n, n.replace("_", " ").capitalize()))
     st.caption((TOOLS[name].__doc__ or "").strip())
     args = st.text_area("Arguments (JSON)", value='{"indicator": "Agricultural water withdrawal", "year": 2020}' if name == "get_indicator_value" else "{}")
     if st.button("Run tool"):
         try:
-            st.json(call_tool(name, **json.loads(args)))
+            st.session_state["tool_result"] = (name, call_tool(name, **json.loads(args)))
         except Exception as e:
+            st.error(f"Invalid arguments: {e}")
+    res = st.session_state.get("tool_result")
+    if res and res[0] == name:
+        rows = _as_table(res[1])
+        st.dataframe(rows, hide_index=True, width="stretch")
+        buf = io.StringIO()
+        writer = csv.DictWriter(buf, fieldnames=list(dict.fromkeys(k for r in rows for k in r)))
+        writer.writeheader()
+        for r in rows:
+            writer.writerow({k: r.get(k) for k in writer.fieldnames})
+        st.download_button("Download as table (CSV)", buf.getvalue().encode("utf-8-sig"), file_name=f"{name}.csv", mime="text/csv")
             st.error(f"Invalid arguments: {e}")
