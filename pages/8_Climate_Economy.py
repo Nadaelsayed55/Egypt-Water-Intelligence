@@ -14,7 +14,16 @@ with t1:
     d = ind[(ind["dataset"] == ds) & (ind["indicator"] == name)]
     st.markdown(tag("actual"), unsafe_allow_html=True)
     st.plotly_chart(style_fig(px.line(d, x="year", y="value", markers=True, labels={"value": d["unit"].iloc[0]}), name), width="stretch")
-    st.caption(f"Source: {d['source'].iloc[0]} · trend: {A.trend(d)}")
+    tr_ = A.trend(d)
+    if tr_.get("slope_per_year") is None:
+        st.caption(f"Source: {d['source'].iloc[0]} · trend: not enough points")
+    else:
+        (y0, v0), (y1, v1) = tr_["first"], tr_["last"]
+        pct = tr_["pct_change_first_to_last"]
+        pct_txt = f"{pct:+.1f}% from {y0} to {y1}" if pct is not None else f"from {y0} to {y1}"
+        st.caption(f"Source: {d['source'].iloc[0]} · trend: {tr_['slope_per_year']:+.4g} per year, {pct_txt} ({v0:.4g} → {v1:.4g}).")
+    if name == "e - Evaporation":
+        st.caption("ERA5 convention: a negative value means water evaporating upward from the surface, so the sign is not an error.")
 with t2:
     cols = {"water_stress_pct": "Water stress", "agri_withdrawal_bcm": "Agri withdrawal", "trwr_per_capita_m3": "Water per capita",
             "tp": "Rainfall (tp)", "t2m_celsius": "Temperature", "swvl1": "Soil moisture", "total_twh": "Electricity total",
