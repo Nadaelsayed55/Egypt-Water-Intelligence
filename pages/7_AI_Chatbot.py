@@ -117,4 +117,4 @@ with st.expander("Direct tools (no Gemini needed)"):
         for r in rows:
             writer.writerow({k: r.get(k) for k in writer.fieldnames})
         st.download_button("Download as table (CSV)", buf.getvalue().encode("utf-8-sig"), file_name=f"{name}.csv", mime="text/csv")
-            st.error(f"Invalid arguments: {e}")
+           
