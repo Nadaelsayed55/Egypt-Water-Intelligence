@@ -66,6 +66,21 @@ def style_fig(fig: go.Figure, title: str | None = None, height: int = 380) -> go
                       paper_bgcolor="rgba(255,255,255,0.55)", plot_bgcolor="rgba(255,255,255,0.0)",
                       font=dict(color=NAVY), margin=dict(l=20, r=20, t=50 if title else 20, b=20),
                       legend=dict(orientation="h", y=-0.2))
+    # Year axes: whole years only, no thousands separator (2021, not 2,021.5)
+    xs = []
+    for t in fig.data:
+        xv = getattr(t, "x", None)
+        if xv is None:
+            continue
+        try:
+            xs.extend(float(v) for v in xv)
+        except (TypeError, ValueError):
+            xs = []
+            break
+    if xs and all(v.is_integer() and 1900 <= v <= 2100 for v in xs):
+        fig.update_xaxes(tickformat="d")
+        if max(xs) - min(xs) <= 8:
+            fig.update_xaxes(dtick=1)
     return fig
 
 
