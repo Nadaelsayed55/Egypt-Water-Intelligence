@@ -1,4 +1,4 @@
-import csv,io,json
+import csv,inspect,io,json
 import streamlit as st
 from src.visualization.ui import setup_page, warn
 from src.chatbot import gemini as G
@@ -75,46 +75,95 @@ TOOL_LABELS = {
 }
 
 
-def _as_table(result):
-    """Turn a tool result into rows a table can show: a list of dicts stays as it is, a single named list
-    (e.g. the crop catalogue) becomes one row per item, anything else becomes one row."""
+def _tables(result):
     if isinstance(result, list):
-        rows = result
-    elif isinstance(result, dict):
-        nested = {k: v for k, v in result.items() if isinstance(v, list) and v and isinstance(v[0], dict)}
-        plain = {k: v for k, v in result.items() if isinstance(v, list) and v and not isinstance(v[0], (dict, list))}
-        if len(nested) == 1:
-            rows = next(iter(nested.values()))
-        elif len(plain) == 1:
-            key, vals = next(iter(plain.items()))
-            rows = [{key: v} for v in vals]
+        return [("", [r if isinstance(r, dict) else {"value": r} for r in result])]
+    if not isinstance(result, dict):
+        return [("", [{"value": result}])]
+
+    def flat(x):
+        return not isinstance(x, (list, dict))
+
+    tables = []
+    scalars = {k: v for k, v in result.items() if flat(v)}
+    if scalars:
+        tables.append(("", [scalars]))
+    for key, value in result.items():
+        if isinstance(value, dict) and value and all(flat(x) for x in value.values()):
+            tables.append((key, [{"key": a, "value": b} for a, b in value.items()]))
+        elif isinstance(value, list) and value:
+            tables.append((key, [i if isinstance(i, dict) else {"value": i} for i in value]))
+    return tables or [("", [result])]
+
+
+def _to_csv(tables):
+    rows = []
+    for section, part in tables:
+        for row in part:
+            rows.append(row if len(tables) == 1 else {"section": section or "result", **row})
+    if not rows:
+        return ""
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=list(dict.fromkeys(k for row in rows for k in row)))
+    writer.writeheader()
+    writer.writerows(rows)
+    return buf.getvalue()
+
+
+CHOICES = {
+    "target": ["", "yield", "production", "electricity_total", "electricity_hydro", "water_stress", "irrigation_demand"],
+    "dataset": ["", "water", "economic", "electricity_sources", "electricity_export", "climate"],
+    "task": ["yield", "production", "electricity_total", "electricity_hydro", "water_stress", "irrigation_demand"],
+    "model_role": ["selected", "challenger"],
+    "direction": ["", "increase", "decrease"],
+}
+
+
+def _tool_inputs(tool):
+    values = {}
+    for p in inspect.signature(TOOLS[tool]).parameters.values():
+        if p.kind in (p.VAR_KEYWORD, p.VAR_POSITIONAL):
+            continue
+        label = p.name.replace("_", " ").capitalize()
+        choices = CHOICES.get(p.name)
+        if p.name == "target" and tool == "predict_electricity_generation":
+            choices = ["", "total", "hydro"]
+        if p.name == "task" and tool == "predict_crop_value":
+            choices = ["yield", "production"]
+        decimals = p.name.endswith(("_pct", "_c")) or p.name == "min_area_share_pct"
+        numeric = decimals or "year" in p.name or p.name in ("top", "n", "n_clusters") or isinstance(p.default, (int, float))
+        if choices:
+            value = st.selectbox(label, choices, key=tool + p.name)
+        elif numeric:
+            value = st.number_input(label, value=None, step=0.1 if decimals else 1, key=tool + p.name)
+            if value is not None and float(value).is_integer():
+                value = int(value)
         else:
-            rows = [result]
-    else:
-        rows = [{"result": result}]
-    if rows and isinstance(rows[0], dict):
-        return rows
-    return [{"result": result}]
+            default = "" if p.default in (None, inspect.Parameter.empty) else str(p.default)
+            value = st.text_input(label, value=default, key=tool + p.name).strip()
+        if value is None or value == "":
+            if p.default is inspect.Parameter.empty:
+                st.info(f"Fill in {label.lower()} to run this tool.")
+                st.stop()
+            continue
+        values[p.name] = value
+    return values
 
 
-with st.expander("Direct tools (no Gemini needed)"):
-    st.caption("Run one of the assistant's data functions yourself, then download the result as a table.")
-    name = st.selectbox("What do you want to do?", list(TOOLS), format_func=lambda n: TOOL_LABELS.get(n, n.replace("_", " ").capitalize()))
-    st.caption((TOOLS[name].__doc__ or "").strip())
-    args = st.text_area("Arguments (JSON)", value='{"indicator": "Agricultural water withdrawal", "year": 2020}' if name == "get_indicator_value" else "{}")
-    if st.button("Run tool"):
-        try:
-            st.session_state["tool_result"] = (name, call_tool(name, **json.loads(args)))
-        except Exception as e:
-            st.error(f"Invalid arguments: {e}")
-    res = st.session_state.get("tool_result")
-    if res and res[0] == name:
-        rows = _as_table(res[1])
-        st.dataframe(rows, hide_index=True, width="stretch")
-        buf = io.StringIO()
-        writer = csv.DictWriter(buf, fieldnames=list(dict.fromkeys(k for r in rows for k in r)))
-        writer.writeheader()
-        for r in rows:
-            writer.writerow({k: r.get(k) for k in writer.fieldnames})
-        st.download_button("Download as table (CSV)", buf.getvalue().encode("utf-8-sig"), file_name=f"{name}.csv", mime="text/csv")
-           
+name = st.selectbox("What do you want to do?", list(TOOLS), format_func=lambda n: TOOL_LABELS.get(n, n.replace("_", " ").capitalize()))
+st.caption((TOOLS[name].__doc__ or "").strip())
+kwargs = _tool_inputs(name)
+if st.button("Run tool", type="primary"):
+    try:
+        st.session_state["tool_result"] = (name, call_tool(name, **kwargs))
+    except Exception as e:
+        st.error(f"That did not run: {e}")
+res = st.session_state.get("tool_result")
+if res and res[0] == name:
+    tables = _tables(res[1])
+    st.dataframe(tables[0][1], hide_index=True, width="stretch")
+    for section, part in tables[1:]:
+        with st.expander(section.replace("_", " ").capitalize()):
+            st.dataframe(part, hide_index=True, width="stretch")
+    st.download_button("Download as table (CSV)", _to_csv(tables).encode("utf-8-sig"),
+                       file_name=f"{name}.csv", mime="text/csv")
